@@ -440,54 +440,77 @@
                 const {output, merges, orderRanges} = exportLayout();
                 const labels = ["", ...headers.map(([label]) => label), "備註"];
                 const book = new ExcelJS.Workbook();
-                const sheet = book.addWorksheet("訂單明細");
-                sheet.addRow(labels);
-                const lastCol = labels.length;
-                orderRanges.forEach(({start, end}, index) => {
-                    for (let r = start; r <= end; r++) {
-                        sheet.addRow([r === start ? index + 1 : "", ...output[r - 2], ""]);
+                for (const sheetName of ["訂單明細", "南區", "民生"]) {
+                    const sheet = book.addWorksheet(sheetName);
+                    sheet.addRow(labels);
+                    const lastCol = labels.length;
+                    orderRanges.forEach(({start, end}, index) => {
+                        for (let r = start; r <= end; r++) {
+                            sheet.addRow([r === start ? index + 1 : "", ...output[r - 2], ""]);
+                        }
+                    });
+                    const ranges = merges.map(({s,e}) => ({top:s.r + 1, bottom:e.r + 1, col:s.c + 2}));
+                    orderRanges.forEach(({start, end}) => {
+                        if (end > start) {
+                            ranges.push({top:start, bottom:end, col:1}, {top:start, bottom:end, col:lastCol});
+                        }
+                    });
+                    // 不共用合併儲存格的樣式，讓每個實體格可獨立設定外框。
+                    ranges.forEach(({top,bottom,col}) => sheet.mergeCellsWithoutStyle(top,col,bottom,col));
+                    // ExcelJS 沒有原生 AutoFit；以 24pt 字體的實際量測估算欄寬。
+                    const ctx = document.createElement("canvas").getContext("2d");
+                    const widths = Array(lastCol).fill(8);
+                    for (let r = 1; r <= sheet.rowCount; r++) {
+                        if (ctx) ctx.font = `${r === 1 ? "bold " : ""}24pt "Microsoft JhengHei", sans-serif`;
+                        for (let c = 1; c <= lastCol; c++) {
+                            const value = text(sheet.getRow(r).getCell(c).value);
+                            for (const line of value.split(/\r\n|\r|\n/)) {
+                                const px = ctx ? ctx.measureText(line).width : Array.from(line).reduce((n,ch) => n + (ch.charCodeAt(0) > 255 ? 32 : 18), 0);
+                                widths[c-1] = Math.max(widths[c-1], Math.ceil((px + 18) / 7));
+                            }
+                        }
                     }
-                });
-                const ranges = merges.map(({s,e}) => ({top:s.r + 1, bottom:e.r + 1, col:s.c + 2}));
-                orderRanges.forEach(({start, end}) => {
-                    if (end > start) {
-                        ranges.push({top:start, bottom:end, col:1}, {top:start, bottom:end, col:lastCol});
+                    widths[lastCol-1] = Math.max(widths[lastCol-1], 20);
+                    sheet.columns = widths.map(width => ({width: Math.min(255, width)}));
+                    const thin = {style:"thin", color:{argb:"FF000000"}};
+                    const outer = {style:"medium", color:{argb:"FF000000"}};
+                    const mergedAt = new Map();
+                    ranges.forEach(range => {
+                        for (let r = range.top; r <= range.bottom; r++) mergedAt.set(`${r}:${range.col}`, range);
+                    });
+                    function styleRow(r, start, end, shaded = false) {
+                        const row = sheet.getRow(r);
+                        // 24pt 字體的單行高度，並依原始文字中的換行數調整。
+                        let lineCount = 1;
+                        for (let c = 1; c <= lastCol; c++) {
+                            const cell = row.getCell(c);
+                            const merge = mergedAt.get(`${r}:${c}`);
+                            if (merge && r !== merge.top) continue;
+                            const lines = text(cell.value).split(/\r\n|\r|\n/).length;
+                            lineCount = Math.max(lineCount, merge ? Math.ceil(lines / (merge.bottom - merge.top + 1)) : lines);
+                        }
+                        row.height = Math.min(409, 32 * lineCount + 4);
+                        for (let c = 1; c <= lastCol; c++) {
+                            const cell = row.getCell(c);
+                            const merge = mergedAt.get(`${r}:${c}`);
+                            cell.font = {name:"Microsoft JhengHei", size:24, bold:r === 1};
+                            cell.alignment = {vertical:"middle", horizontal:c === 1 ? "center" : "left", wrapText:false};
+                            cell.border = {
+                                left:c === 1 ? outer : thin,
+                                right:c === lastCol ? outer : thin,
+                                ...(r === start ? {top:outer} : !merge || r === merge.top ? {top:thin} : {}),
+                                ...(r === end ? {bottom:outer} : !merge || r === merge.bottom ? {bottom:thin} : {})
+                            };
+                            if (r === 1) cell.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF2FF"}};
+                            else if (shaded) cell.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFCACACA"}};
+                        }
                     }
-                });
-                // 不共用合併儲存格的樣式，讓每個實體格可獨立設定外框。
-                ranges.forEach(({top,bottom,col}) => sheet.mergeCellsWithoutStyle(top,col,bottom,col));
-                sheet.columns = [{width:10}, ...headers.map(([label,key]) => ({width:key === "name" ? 48 : key === "address" ? 42 : Math.max(20,label.length * 2 + 8)})), {width:36}];
-                const thin = {style:"thin", color:{argb:"FF000000"}};
-                const outer = {style:"medium", color:{argb:"FF000000"}};
-                const mergedAt = new Map();
-                ranges.forEach(range => {
-                    for (let r = range.top; r <= range.bottom; r++) mergedAt.set(`${r}:${range.col}`, range);
-                });
-                function styleRow(r, start, end, shaded = false) {
-                    const row = sheet.getRow(r);
-                    row.height = r === 1 ? 38 : 36;
-                    for (let c = 1; c <= lastCol; c++) {
-                        const cell = row.getCell(c);
-                        const merge = mergedAt.get(`${r}:${c}`);
-                        cell.font = {name:"Microsoft JhengHei", size:24, bold:r === 1};
-                        cell.alignment = {vertical:"middle", horizontal:c === 1 ? "center" : "left", wrapText:true};
-                        cell.border = {
-                            left:c === 1 ? outer : thin,
-                            right:c === lastCol ? outer : thin,
-                            ...(r === start ? {top:outer} : !merge || r === merge.top ? {top:thin} : {}),
-                            ...(r === end ? {bottom:outer} : !merge || r === merge.bottom ? {bottom:thin} : {})
-                        };
-                        if (r === 1) cell.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF2FF"}};
-                        else if (shaded) cell.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFCACACA"}};
-                    }
+                    styleRow(1,1,1);
+                    orderRanges.forEach(({start,end}, index) => {
+                        for (let r = start; r <= end; r++) styleRow(r,start,end,index % 2 === 0);
+                    });
+                    sheet.views = [{state:"frozen",ySplit:1}];
                 }
-                styleRow(1,1,1);
-                orderRanges.forEach(({start,end}, index) => {
-                    for (let r = start; r <= end; r++) styleRow(r,start,end,index % 2 === 0);
-                });
-                sheet.views = [{state:"frozen",ySplit:1}];
-                book.addWorksheet("南區");
-                book.addWorksheet("民生");
                 const bytes = await book.xlsx.writeBuffer();
                 const today = new Date();
                 const dateStr = today.getFullYear().toString() +
