@@ -202,9 +202,9 @@
             ],
 // momo的, ["商品編號", "sku"]被我刪掉先不顯示
             coupang: [
-                ["訂單編號", "orderId"], ["訂單時間", "orderDate"], ["會員", "customer"], ["收件人", "receiver"], ["收件地址", "address"], ["取貨門市", "pickup"], ["物流", "delivery"], ["商品名稱", "name"], ["數量", "qty"]
+                ["訂單編號", "orderId"], ["訂單時間", "orderDate"], ["會員", "customer"], ["收件人", "receiver"], ["取貨門市", "pickup"], ["物流", "delivery"], ["商品名稱", "name"], ["數量", "qty"]
             ],
-          // coupang的["商品 ID", "sku"], ["商品金額", "itemAmount"], ["物流狀態", "status"]被我刪掉先不顯示
+          // coupang的["商品 ID", "sku"], ["商品金額", "itemAmount"], ["物流狀態", "status"], ["收件地址", "address"]被我刪掉先不顯示
             shopee: [
                 ["訂單編號", "orderId"], ["客戶 ID", "customer"], ["配送方式", "delivery"], ["商品名稱", "name"], ["商品數量", "qty"], ["訂單總額", "orderTotal"]
             ]
@@ -218,7 +218,16 @@
                 const ds = o.delyGbResultList || [], delivery = ds[0]?.delyGbText || "", items = o.orderDtMergeResultList || [];
                 const base = { orderId: o.orderNo, orderDate: o.orderDate, customer: o.custName, receiver: o.receiverName, address: o.desensitizeReceiverAddrOut || o.receiverAddrOut, delivery, orderTotal: o.orderAmt };
                 if (!items.length) out.push({ ...base });
-                items.forEach(i => out.push({ ...base, sku: i.goodsCode, name: i.goodsName, qty: i.num, price: i.salePrice, itemTotal: i.totalAmt }));
+                items.forEach(i => {
+                    let qty = i.num;
+                    if (/百合杏仁|黑醋栗綜合果汁/.test(text(i.goodsName))) {
+                        const match = text(i.goodsDtInfo).normalize("NFKC").match(/\d+/);
+                        if (match && text(i.num).trim() && Number.isFinite(Number(i.num))) {
+                            qty = Number(i.num) * Number(match[0]);
+                        }
+                    }
+                    out.push({ ...base, sku: i.goodsCode, name: i.goodsName, qty, price: i.salePrice, itemTotal: i.totalAmt });
+                });
             });
             return { count: orders.length, rows: out };
         }
