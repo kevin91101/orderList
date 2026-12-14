@@ -520,6 +520,27 @@
                     });
                     sheet.views = [{state:"frozen",ySplit:1}];
                 }
+                book.eachSheet(sheet => {
+                    sheet.pageSetup = {
+                        orientation: "landscape", // 橫向方向
+                        paperSize: 9,             // A4 紙張
+                        fitToPage: true,          // 啟用頁面縮放
+                        fitToWidth: 1,            // 所有欄放入單一頁面
+                        fitToHeight: 0,           // 列數不限頁數
+
+                        // printTitlesRow: "1:1",    // 訂單很多會印到好幾張A4，他可以在每張的第一列顯示欄位名稱
+                    
+                        // 窄邊界（單位為英吋）
+                        margins: {
+                            left: 0.25,
+                            right: 0.25,
+                            top: 0.75,
+                            bottom: 0.75,
+                            header: 0.3,
+                            footer: 0.3
+                        }
+                    };
+                });
                 const bytes = await book.xlsx.writeBuffer();
                 const today = new Date();
                 const dateStr = today.getFullYear().toString() +
