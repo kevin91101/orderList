@@ -206,8 +206,9 @@
             ],
           // coupang的["商品 ID", "sku"], ["商品金額", "itemAmount"], ["物流狀態", "status"], ["收件地址", "address"]被我刪掉先不顯示
             shopee: [
-                ["訂單編號", "orderId"], ["客戶 ID", "customer"], ["配送方式", "delivery"], ["商品名稱", "name"], ["商品數量", "qty"], ["訂單總額", "orderTotal"]
+                ["訂單編號", "orderId"], ["配送方式", "delivery"], ["商品名稱", "name"], ["商品數量", "qty"], ["訂單總額", "orderTotal"]
             ]
+            // shopee的, ["客戶 ID", "customer"]被我刪掉先不顯示
         };
         function text(v) { return v === null || v === undefined ? "" : String(v) }
         function parseMomo(json) {
